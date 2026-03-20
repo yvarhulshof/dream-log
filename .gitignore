@@ -26,3 +26,4 @@ dist-ssr
 # Local env files (never commit API keys)
 .env
 .env.local
+.vercel
