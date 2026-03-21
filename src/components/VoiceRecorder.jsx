@@ -1,33 +1,58 @@
 import { useState } from 'react';
 import { useSpeechRecognition } from '../hooks/useSpeechRecognition';
 import { structureMemo } from '../lib/gemini';
+import { transcribeAudio } from '../lib/groq';
 
 export function VoiceRecorder({ onNoteSaved }) {
-  const { transcript, interimTranscript, isListening, error, isSupported, start, stop, reset } =
-    useSpeechRecognition();
+  const { isListening, error, isSupported, start, stop, reset } = useSpeechRecognition();
+  const [transcript, setTranscript] = useState('');
+  const [isTranscribing, setIsTranscribing] = useState(false);
   const [isProcessing, setIsProcessing] = useState(false);
   const [processingError, setProcessingError] = useState(null);
 
-  const displayText = transcript + (interimTranscript ? ' ' + interimTranscript : '');
-
   async function handleStop() {
-    stop();
-    const finalTranscript = transcript;
-    if (!finalTranscript.trim()) return;
+    const blob = await stop();
+    if (!blob) return;
+
+    setIsTranscribing(true);
+    setProcessingError(null);
+    let text;
+    try {
+      text = await transcribeAudio(blob);
+    } catch (err) {
+      setProcessingError('Transcription failed. Check your Groq API key and try again.');
+      setIsTranscribing(false);
+      console.error(err);
+      return;
+    }
+    setIsTranscribing(false);
+    setTranscript(text);
+
+    if (!text.trim()) return;
 
     setIsProcessing(true);
-    setProcessingError(null);
     try {
-      const structured = await structureMemo(finalTranscript);
-      onNoteSaved(finalTranscript, structured);
+      const structured = await structureMemo(text);
+      onNoteSaved(text, structured);
       reset();
+      setTranscript('');
     } catch (err) {
-      setProcessingError('Failed to structure note. Check your API key and try again.');
+      setProcessingError('Failed to structure note. Check your Gemini API key and try again.');
       console.error(err);
     } finally {
       setIsProcessing(false);
     }
   }
+
+  const isBusy = isTranscribing || isProcessing;
+
+  const statusText = isListening
+    ? 'Listening...'
+    : isTranscribing
+    ? 'Transcribing your audio...'
+    : isProcessing
+    ? 'Structuring your note...'
+    : 'Tap to start recording';
 
   if (!isSupported) {
     return (
@@ -37,8 +62,7 @@ export function VoiceRecorder({ onNoteSaved }) {
           Browser Not Supported
         </h2>
         <p className="text-gray-500 dark:text-gray-400">
-          Speech recognition requires Chrome on Android, or Safari on iOS. Please open this app in
-          a supported browser.
+          Audio recording requires a modern browser. Please try Chrome, Firefox, or Safari.
         </p>
       </div>
     );
@@ -49,26 +73,25 @@ export function VoiceRecorder({ onNoteSaved }) {
       {/* Header */}
       <div className="text-center">
         <h1 className="text-2xl font-bold text-gray-900 dark:text-white">Voice Memo</h1>
-        <p className="text-sm text-gray-500 dark:text-gray-400 mt-1">
-          {isListening ? 'Listening...' : isProcessing ? 'Structuring your note...' : 'Tap to start recording'}
-        </p>
+        <p className="text-sm text-gray-500 dark:text-gray-400 mt-1">{statusText}</p>
       </div>
 
-      {/* Transcript display */}
+      {/* Transcript / recording indicator */}
       <div className="w-full flex-1 my-6 overflow-y-auto">
-        {displayText ? (
+        {transcript ? (
           <div className="bg-gray-50 dark:bg-gray-800 rounded-2xl p-4 min-h-24">
-            <p className="text-gray-800 dark:text-gray-200 leading-relaxed">
-              {transcript}
-              {interimTranscript && (
-                <span className="text-gray-400 dark:text-gray-500"> {interimTranscript}</span>
-              )}
-            </p>
+            <p className="text-gray-800 dark:text-gray-200 leading-relaxed">{transcript}</p>
+          </div>
+        ) : isListening ? (
+          <div className="flex items-center justify-center h-full min-h-24 gap-2">
+            <span className="w-2 h-2 bg-red-500 rounded-full animate-bounce [animation-delay:-0.3s]" />
+            <span className="w-2 h-2 bg-red-500 rounded-full animate-bounce [animation-delay:-0.15s]" />
+            <span className="w-2 h-2 bg-red-500 rounded-full animate-bounce" />
           </div>
         ) : (
           <div className="flex items-center justify-center h-full min-h-24">
             <p className="text-gray-400 dark:text-gray-500 text-sm italic">
-              {isListening ? 'Start speaking...' : 'Your transcript will appear here'}
+              Your transcript will appear here
             </p>
           </div>
         )}
@@ -77,13 +100,15 @@ export function VoiceRecorder({ onNoteSaved }) {
       {/* Errors */}
       {(error || processingError) && (
         <div className="w-full mb-4 bg-red-50 dark:bg-red-900/30 border border-red-200 dark:border-red-700 rounded-xl p-3">
-          <p className="text-red-600 dark:text-red-400 text-sm text-center">{error || processingError}</p>
+          <p className="text-red-600 dark:text-red-400 text-sm text-center">
+            {error || processingError}
+          </p>
         </div>
       )}
 
       {/* Mic button */}
       <div className="flex flex-col items-center gap-4">
-        {isProcessing ? (
+        {isBusy ? (
           <div className="w-24 h-24 rounded-full bg-purple-100 dark:bg-purple-900/30 flex items-center justify-center">
             <div className="w-8 h-8 border-4 border-purple-500 border-t-transparent rounded-full animate-spin" />
           </div>
@@ -108,7 +133,11 @@ export function VoiceRecorder({ onNoteSaved }) {
         )}
 
         <p className="text-xs text-gray-400 dark:text-gray-500">
-          {isListening ? 'Tap the square to stop' : isProcessing ? 'Please wait...' : 'Tap the mic to record'}
+          {isListening
+            ? 'Tap the square to stop'
+            : isBusy
+            ? 'Please wait...'
+            : 'Tap the mic to record'}
         </p>
       </div>
     </div>

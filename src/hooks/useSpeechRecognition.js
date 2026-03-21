@@ -1,87 +1,59 @@
 import { useState, useRef, useCallback } from 'react';
 
 export function useSpeechRecognition() {
-  const [transcript, setTranscript] = useState('');
-  const [interimTranscript, setInterimTranscript] = useState('');
   const [isListening, setIsListening] = useState(false);
   const [error, setError] = useState(null);
-  const recognitionRef = useRef(null);
+  const mediaRecorderRef = useRef(null);
+  const chunksRef = useRef([]);
 
-  const SpeechRecognition =
-    window.SpeechRecognition || window.webkitSpeechRecognition;
+  const isSupported = !!(navigator.mediaDevices?.getUserMedia && window.MediaRecorder);
 
-  const isSupported = !!SpeechRecognition;
-
-  const start = useCallback(() => {
+  const start = useCallback(async () => {
     if (!isSupported) {
-      setError('Speech recognition is not supported in this browser.');
+      setError('Audio recording is not supported in this browser.');
+      return;
+    }
+    setError(null);
+    chunksRef.current = [];
+
+    let stream;
+    try {
+      stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+    } catch (err) {
+      setError('Microphone access denied. Please allow microphone permission.');
       return;
     }
 
-    setTranscript('');
-    setInterimTranscript('');
-    setError(null);
-
-    const recognition = new SpeechRecognition();
-    recognition.continuous = true;
-    recognition.interimResults = true;
-    recognition.lang = 'en-US';
-
-    let finalText = '';
-
-    recognition.onresult = (event) => {
-      let interim = '';
-      for (let i = event.resultIndex; i < event.results.length; i++) {
-        const result = event.results[i];
-        if (result.isFinal) {
-          finalText += result[0].transcript + ' ';
-        } else {
-          interim += result[0].transcript;
-        }
-      }
-      setTranscript(finalText.trim());
-      setInterimTranscript(interim);
+    const recorder = new MediaRecorder(stream);
+    recorder.ondataavailable = (e) => {
+      if (e.data.size > 0) chunksRef.current.push(e.data);
     };
-
-    recognition.onerror = (event) => {
-      if (event.error === 'no-speech') return;
-      setError(`Speech recognition error: ${event.error}`);
-      setIsListening(false);
-    };
-
-    recognition.onend = () => {
-      setIsListening(false);
-      setInterimTranscript('');
-    };
-
-    recognitionRef.current = recognition;
-    recognition.start();
+    mediaRecorderRef.current = recorder;
+    recorder.start();
     setIsListening(true);
-  }, [isSupported, SpeechRecognition]);
+  }, [isSupported]);
 
   const stop = useCallback(() => {
-    if (recognitionRef.current) {
-      recognitionRef.current.stop();
-      recognitionRef.current = null;
-    }
-    setIsListening(false);
-    setInterimTranscript('');
+    return new Promise((resolve) => {
+      const recorder = mediaRecorderRef.current;
+      if (!recorder) { resolve(null); return; }
+
+      recorder.onstop = () => {
+        const blob = new Blob(chunksRef.current, { type: 'audio/webm' });
+        // Stop all tracks to release the mic indicator
+        recorder.stream.getTracks().forEach((t) => t.stop());
+        mediaRecorderRef.current = null;
+        chunksRef.current = [];
+        setIsListening(false);
+        resolve(blob);
+      };
+      recorder.stop();
+    });
   }, []);
 
   const reset = useCallback(() => {
-    setTranscript('');
-    setInterimTranscript('');
     setError(null);
   }, []);
 
-  return {
-    transcript,
-    interimTranscript,
-    isListening,
-    error,
-    isSupported,
-    start,
-    stop,
-    reset,
-  };
+  return { isListening, isSupported, error, start, stop, reset };
 }
