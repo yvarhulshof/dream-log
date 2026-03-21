@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">Voice Memo</string>
+    <string name="title_activity_main">Voice Memo</string>
+    <string name="package_name">com.voicememo.parser</string>
+    <string name="custom_url_scheme">com.voicememo.parser</string>
+</resources>

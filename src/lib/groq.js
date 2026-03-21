@@ -1,6 +1,7 @@
 export async function transcribeAudio(audioBlob) {
+  const ext = audioBlob.type.includes('ogg') ? 'ogg' : audioBlob.type.includes('mp4') ? 'mp4' : 'webm';
   const formData = new FormData();
-  formData.append('file', audioBlob, 'audio.webm');
+  formData.append('file', audioBlob, `audio.${ext}`);
   formData.append('model', 'whisper-large-v3-turbo');
 
   const res = await fetch('https://api.groq.com/openai/v1/audio/transcriptions', {
