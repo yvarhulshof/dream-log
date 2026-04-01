@@ -3,10 +3,13 @@
 body {
   margin: 0;
   -webkit-font-smoothing: antialiased;
+  background-color: #0d0d1a;
+  color: #e2dff5;
 }
 
 #root {
   height: 100svh;
   display: flex;
   flex-direction: column;
+  background: linear-gradient(180deg, #0d0d1a 0%, #111128 50%, #0f0f20 100%);
 }

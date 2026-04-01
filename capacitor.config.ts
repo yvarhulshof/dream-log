@@ -2,7 +2,7 @@ import { CapacitorConfig } from '@capacitor/cli';
 
 const config: CapacitorConfig = {
   appId: 'com.voicememo.parser',
-  appName: 'Voice Memo',
+  appName: 'Dream Log',
   webDir: 'dist',
   server: { androidScheme: 'https' },
 };
